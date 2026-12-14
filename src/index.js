@@ -1,7 +1,7 @@
 import { readFile } from 'fs'
 import { createServer as createHttpsServer } from 'https'
 import { createServer } from 'http'
-import { resolve, posix } from 'path'
+import { resolve, posix, sep } from 'path'
 import { Mime } from 'mime/lite'
 
 import standardTypes from 'mime/types/standard.js'
@@ -127,14 +127,23 @@ function serve(options = { contentBase: '' }) {
 }
 
 function readFileFromContentBase(contentBase, urlPath, callback) {
-  let filePath = resolve(contentBase[0] || '.', '.' + urlPath)
+  const base = resolve(contentBase[0] || '.')
+  let filePath = resolve(base, '.' + urlPath)
 
   // Load index.html in directories
   if (urlPath.endsWith('/')) {
     filePath = resolve(filePath, 'index.html')
   }
 
-  readFile(filePath, (error, content) => {
+  // Don't serve files outside of contentBase. posix.normalize() does not treat
+  // a backslash as a separator, but resolve() does on Windows, so "..\" must be caught here.
+  const outside = filePath !== base && !filePath.startsWith(base.endsWith(sep) ? base : base + sep)
+
+  const read = outside
+    ? (_, cb) => cb(Object.assign(new Error('Path outside of contentBase'), { code: 'ENOENT' }))
+    : readFile
+
+  read(filePath, (error, content) => {
     if (error && contentBase.length > 1) {
       // Try to read from next contentBase
       readFileFromContentBase(contentBase.slice(1), urlPath, callback)
