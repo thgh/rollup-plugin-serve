@@ -2,6 +2,16 @@
 
 All notable changes to `rollup-plugin-serve` will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- Fix bundled CJS/ESM startup with mime v4 type definitions
+- Default server host to `localhost` when not specified
+- Omit absolute filesystem paths from HTTP error responses
+- Reject request paths containing NUL bytes or backslashes
+- Harden resolved paths to stay inside `contentBase` (including Windows path traversal via encoded backslashes)
+
 ## [3.0.1] - 2026-01-01
 
 ### Fixed

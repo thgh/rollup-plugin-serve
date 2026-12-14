@@ -15,7 +15,8 @@
     "dev": "rollup -cw",
     "fix": "prettier --write .",
     "prepare": "yarn fix && yarn build",
-    "test": "cd test && rollup -cw || cd .."
+    "test": "yarn build && node --test test/serve.test.js",
+    "test:manual": "cd test && rollup -cw || cd .."
   },
   "keywords": [
     "rollup",
