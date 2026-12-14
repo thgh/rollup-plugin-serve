@@ -4,6 +4,8 @@ All notable changes to `rollup-plugin-serve` will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-12-14
+
 ### Fixed
 
 - Fix bundled CJS/ESM startup with mime v4 type definitions
@@ -187,7 +189,8 @@ All notable changes to `rollup-plugin-serve` will be documented in this file.
 
 - Initial version
 
-[Unreleased]: https://github.com/thgh/rollup-plugin-serve/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/thgh/rollup-plugin-serve/compare/v3.0.2...HEAD
+[3.0.2]: https://github.com/thgh/rollup-plugin-serve/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/thgh/rollup-plugin-serve/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/thgh/rollup-plugin-serve/compare/v2.0.3...v3.0.0
 [2.0.3]: https://github.com/thgh/rollup-plugin-serve/compare/v2.0.2...v2.0.3
