@@ -7,5 +7,5 @@ export default {
     { file: 'dist/index.mjs', format: 'esm' }
   ],
   plugins: [buble()],
-  external: ['fs', 'https', 'http', 'path', 'mime', 'opener']
+  external: ['fs', 'https', 'http', 'path', 'opener', 'mime/lite', 'mime/types/standard.js', 'mime/types/other.js']
 }

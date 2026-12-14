@@ -4,24 +4,34 @@ import { createServer } from 'http'
 import { resolve, posix, sep } from 'path'
 import { Mime } from 'mime/lite'
 
-import standardTypes from 'mime/types/standard.js'
-import otherTypes from 'mime/types/other.js'
+import standardTypesImport from 'mime/types/standard.js'
+import otherTypesImport from 'mime/types/other.js'
 
 import opener from 'opener'
+import { isInsideContentBase, isRejectedUrlPath } from './path-security.js'
 
 let server
+
+function moduleDefault(module) {
+  return module && typeof module === 'object' && 'default' in module ? module.default : module
+}
 
 /**
  * Serve your rolled up bundle like webpack-dev-server
  * @param {import('..').RollupServeOptions} options
  */
 function serve(options = { contentBase: '' }) {
-  const mime = new Mime(standardTypes, otherTypes)
+  const mime = new Mime(moduleDefault(standardTypesImport), moduleDefault(otherTypesImport))
   if (Array.isArray(options) || typeof options === 'string') {
     options = { contentBase: options }
   }
   options.contentBase = Array.isArray(options.contentBase) ? options.contentBase : [options.contentBase || '']
-  options.port = options.port || 10001
+  if (options.port == null) {
+    options.port = 10001
+  }
+  if (options.host === undefined) {
+    options.host = 'localhost'
+  }
   options.headers = options.headers || {}
   options.https = options.https || false
   options.openPage = options.openPage || ''
@@ -32,63 +42,59 @@ function serve(options = { contentBase: '' }) {
   }
 
   const requestListener = (request, response) => {
-    // Remove querystring
-    const unsafePath = decodeURI(request.url.split('?')[0])
-
-    // Don't allow path traversal
-    const urlPath = posix.normalize(unsafePath)
-
     Object.keys(options.headers).forEach((key) => {
       response.setHeader(key, options.headers[key])
     })
+
+    let unsafePath
+    try {
+      unsafePath = decodeURI(request.url.split('?')[0])
+    } catch (e) {
+      return forbidden(response)
+    }
+
+    if (isRejectedUrlPath(unsafePath)) {
+      return forbidden(response)
+    }
+
+    const urlPath = posix.normalize(unsafePath)
 
     readFileFromContentBase(options.contentBase, urlPath, function (error, content, filePath) {
       if (!error) {
         return found(response, mime.getType(filePath), content)
       }
       if (error.code !== 'ENOENT') {
+        console.error('rollup-plugin-serve:', filePath, error)
         response.writeHead(500)
-        response.end(
-          '500 Internal Server Error' +
-            '\n\n' +
-            filePath +
-            '\n\n' +
-            Object.values(error).join('\n') +
-            '\n\n(rollup-plugin-serve)',
-          'utf-8'
-        )
+        response.end('500 Internal Server Error\n\n(rollup-plugin-serve)', 'utf-8')
         return
       }
       if (options.historyApiFallback) {
         const fallbackPath = typeof options.historyApiFallback === 'string' ? options.historyApiFallback : '/index.html'
         readFileFromContentBase(options.contentBase, fallbackPath, function (error, content, filePath) {
           if (error) {
-            notFound(response, filePath)
+            notFound(response)
           } else {
             found(response, mime.getType(filePath), content)
           }
         })
       } else {
-        notFound(response, filePath)
+        notFound(response)
       }
     })
   }
 
-  // release previous server instance if rollup is reloading configuration in watch mode
   if (server) {
     server.close()
   } else {
     closeServerOnTermination()
   }
 
-  // If HTTPS options are available, create an HTTPS server
   server = options.https ? createHttpsServer(options.https, requestListener) : createServer(requestListener)
   server.listen(options.port, options.host, () => options.onListening(server))
 
-  // Assemble url for error and info messages
-  const url = (options.https ? 'https' : 'http') + '://' + (options.host || 'localhost') + ':' + options.port
+  const url = (options.https ? 'https' : 'http') + '://' + options.host + ':' + options.port
 
-  // Handle common server errors
   server.on('error', (e) => {
     if (e.code === 'EADDRINUSE') {
       console.error(url + ' is in use, either stop the other server or use a different port.')
@@ -106,14 +112,12 @@ function serve(options = { contentBase: '' }) {
       if (first) {
         first = false
 
-        // Log which url to visit
         if (options.verbose !== false) {
           options.contentBase.forEach((base) => {
             console.log(green(url) + ' -> ' + resolve(base))
           })
         }
 
-        // Open browser
         if (options.open) {
           if (/https?:\/\/.+/.test(options.openPage)) {
             opener(options.openPage)
@@ -130,14 +134,11 @@ function readFileFromContentBase(contentBase, urlPath, callback) {
   const base = resolve(contentBase[0] || '.')
   let filePath = resolve(base, '.' + urlPath)
 
-  // Load index.html in directories
   if (urlPath.endsWith('/')) {
     filePath = resolve(filePath, 'index.html')
   }
 
-  // Don't serve files outside of contentBase. posix.normalize() does not treat
-  // a backslash as a separator, but resolve() does on Windows, so "..\" must be caught here.
-  const outside = filePath !== base && !filePath.startsWith(base.endsWith(sep) ? base : base + sep)
+  const outside = !isInsideContentBase(filePath, base)
 
   const read = outside
     ? (_, cb) => cb(Object.assign(new Error('Path outside of contentBase'), { code: 'ENOENT' }))
@@ -145,18 +146,21 @@ function readFileFromContentBase(contentBase, urlPath, callback) {
 
   read(filePath, (error, content) => {
     if (error && contentBase.length > 1) {
-      // Try to read from next contentBase
       readFileFromContentBase(contentBase.slice(1), urlPath, callback)
     } else {
-      // We know enough
       callback(error, content, filePath)
     }
   })
 }
 
-function notFound(response, filePath) {
+function forbidden(response) {
+  response.writeHead(403)
+  response.end('403 Forbidden\n\n(rollup-plugin-serve)', 'utf-8')
+}
+
+function notFound(response) {
   response.writeHead(404)
-  response.end('404 Not Found' + '\n\n' + filePath + '\n\n(rollup-plugin-serve)', 'utf-8')
+  response.end('404 Not Found\n\n(rollup-plugin-serve)', 'utf-8')
 }
 
 function found(response, mimeType, content) {
